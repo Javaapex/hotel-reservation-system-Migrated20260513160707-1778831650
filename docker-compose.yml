@@ -1,0 +1,158 @@
+# Docker Compose for 9646b194-ab1c-4a45-a14c-547f5e713bd6 Microservices
+version: '3.8'
+
+services:
+
+  # --- Service Discovery ---
+  eureka-server:
+    image: steeltoeoss/eureka-server:latest
+    container_name: eureka-server
+    ports:
+      - '8761:8761'
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ['CMD', 'curl', '-f', 'http://localhost:8761/actuator/health']
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # --- API Gateway ---
+  api-gateway:
+    build: ./api-gateway
+    container_name: api-gateway
+    ports:
+      - '8080:8080'
+    environment:
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+    networks:
+      - microservices-net
+
+  # --- reservation-service ---
+  reservation-service:
+    build: ./reservation-service
+    container_name: reservation-service
+    ports:
+      - '8083:8083'
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://reservation-service-db:5432/reservation_service_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      reservation-service-db:
+        condition: service_healthy
+    networks:
+      - microservices-net
+
+  reservation-service-db:
+    image: postgres:16-alpine
+    container_name: reservation-service-db
+    environment:
+      POSTGRES_DB: reservation_service_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '9083:5432'
+    volumes:
+      - reservation-service-data:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- payment-service ---
+  payment-service:
+    build: ./payment-service
+    container_name: payment-service
+    ports:
+      - '8084:8084'
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://payment-service-db:5432/payment_service_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      payment-service-db:
+        condition: service_healthy
+    networks:
+      - microservices-net
+
+  payment-service-db:
+    image: postgres:16-alpine
+    container_name: payment-service-db
+    environment:
+      POSTGRES_DB: payment_service_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '9084:5432'
+    volumes:
+      - payment-service-data:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  # --- notification-service ---
+  notification-service:
+    build: ./notification-service
+    container_name: notification-service
+    ports:
+      - '8085:8085'
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - SPRING_DATASOURCE_URL=jdbc:postgresql://notification-service-db:5432/notification_service_db
+      - SPRING_DATASOURCE_USERNAME=postgres
+      - SPRING_DATASOURCE_PASSWORD=postgres
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      notification-service-db:
+        condition: service_healthy
+    networks:
+      - microservices-net
+
+  notification-service-db:
+    image: postgres:16-alpine
+    container_name: notification-service-db
+    environment:
+      POSTGRES_DB: notification_service_db
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - '9085:5432'
+    volumes:
+      - notification-service-data:/var/lib/postgresql/data
+    networks:
+      - microservices-net
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres']
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+networks:
+  microservices-net:
+    driver: bridge
+
+volumes:
+  reservation-service-data:
+  payment-service-data:
+  notification-service-data:
